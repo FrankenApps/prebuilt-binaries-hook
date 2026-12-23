@@ -119,12 +119,18 @@ jobs:
       - uses: actions/checkout@v7
       - run: rustup target add ${{ matrix.target }}
       - run: cargo build --release --target ${{ matrix.target }}
+        env:
+          # Dart changes the install name of the library, which needs space for it.
+          CARGO_TARGET_AARCH64_APPLE_DARWIN_RUSTFLAGS: -C link-arg=-Wl,-headerpad_max_install_names
       # The name of the file becomes the name in the download URL.
       - run: cp "target/${{ matrix.target }}/release/${{ matrix.file }}" "my_crate-${{ matrix.target }}.bin"
       - run: gh release upload "${{ github.event.release.tag_name }}" "my_crate-${{ matrix.target }}.bin"
         env:
           GH_TOKEN: ${{ github.token }}
 ```
+
+Link libraries for macOS and iOS with `-headerpad_max_install_names`, whatever language they are written in.
+Otherwise, [the build of an app can fail](#troubleshooting).
 
 GitHub shows the SHA-256 checksum of each file on the release page. To list all of them:
 
@@ -228,6 +234,9 @@ The CI does not have the file and builds from source.
   If your app is part of a workspace, [move them to the pubspec of the root](#-opt-in).
 - **The library is built from source although `prebuilt_binaries_hook.toml` has settings for it.**
   Check the name of the package in `[prebuilt-binaries.<package>]`: settings for packages that do not use this hook are ignored.
+- **The build fails on macOS because `larger updated load commands do not fit`.**
+  Dart and Flutter change the install name of the library, but it has no space for a longer one.
+  The library must be linked again with `-headerpad_max_install_names`, e.g. with `-Wl,-headerpad_max_install_names` as an argument of `clang`, so report this to whoever published it.
 - **What did the hook do?** Its log is in `.dart_tool/hooks_runner/<package>/<hash>/stdout.txt`.
   It contains the checksum of every library that was downloaded without verification.
 - **The network requires a proxy.** Set the environment variables `HTTP_PROXY`, `HTTPS_PROXY`, and `NO_PROXY`.
