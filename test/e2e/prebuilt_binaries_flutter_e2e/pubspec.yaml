@@ -1,0 +1,22 @@
+name: prebuilt_binaries_flutter_e2e
+description: Checks on Android and iOS that an app uses the prebuilt binary of the example package.
+publish_to: none
+version: 1.0.0+1
+
+# Not part of the workspace: run_mobile.sh configures prebuilt_binaries_hook in
+# the root of the project, which would be the root of the workspace.
+environment:
+  sdk: ^3.13.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  native_add:
+    path: ../../../prebuilt_binaries_hook/example
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter

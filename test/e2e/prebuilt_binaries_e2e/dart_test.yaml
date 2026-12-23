@@ -1,0 +1,2 @@
+# Each test compiles and runs build hooks, several of them more than once.
+timeout: 4x

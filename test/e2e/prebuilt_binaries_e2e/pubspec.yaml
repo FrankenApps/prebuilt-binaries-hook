@@ -1,0 +1,23 @@
+name: prebuilt_binaries_e2e
+description: End-to-end tests of prebuilt_binaries_hook with the Dart SDK, and the server with prebuilt binaries that the mobile tests use as well.
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.13.0
+
+dependencies:
+  code_assets: ^2.2.0
+  crypto: ^3.0.6
+  hooks: ^2.2.0
+  logging: ^1.3.0
+  native_toolchain_c: ^0.19.7
+  path: ^1.9.1
+
+dev_dependencies:
+  # Not used directly: raises the minimum of this transitive dependency of
+  # `test`, because 3.x cannot locate the frontend server of current Dart SDKs
+  # (breaks `dart test` after `flutter pub downgrade`).
+  frontend_server_client: ^4.0.0
+  lints: ^6.0.0
+  test: ^1.28.0

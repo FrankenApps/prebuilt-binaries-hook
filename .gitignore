@@ -1,0 +1,17 @@
+# Miscellaneous
+*.log
+*.swp
+.DS_Store
+
+# IntelliJ and VS Code
+*.iml
+.idea/
+.vscode/
+
+# Dart
+.dart_tool/
+build/
+**/doc/api/
+
+# Configuration of prebuilt_binaries_hook, for trying out the example.
+prebuilt_binaries_hook.toml

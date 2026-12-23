@@ -1,0 +1,31 @@
+name: prebuilt_binaries_hook
+description: Download prebuilt native libraries, e.g. from GitHub releases, in a Dart build hook instead of building them from source. Opt-in per app, with SHA-256 verification.
+version: 0.1.0
+repository: https://github.com/FrankenApps/prebuilt-binaries-hook/tree/main/prebuilt_binaries_hook
+resolution: workspace
+topics:
+  - build-hooks
+  - ffi
+  - native
+  - prebuilt
+
+environment:
+  sdk: ^3.13.0
+
+dependencies:
+  code_assets: ^2.2.0
+  crypto: ^3.0.6
+  hooks: ^2.2.0
+  logging: ^1.3.0
+  meta: ^1.17.0
+  path: ^1.9.1
+  toml: ^0.18.0
+  yaml: ^3.1.3
+
+dev_dependencies:
+  # Not used directly: raises the minimum of this transitive dependency of
+  # `test`, because 3.x cannot locate the frontend server of current Dart SDKs
+  # (breaks `dart test` after `flutter pub downgrade`).
+  frontend_server_client: ^4.0.0
+  lints: ^6.0.0
+  test: ^1.28.0

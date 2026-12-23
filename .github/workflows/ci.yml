@@ -1,0 +1,216 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+env:
+  # Supported: the current and the previous minor Flutter stable release.
+  # OLDEST is the first release of the previous minor (3.47.0, Dart 3.13),
+  # which is the minimum allowed by the pubspec constraints.
+  # NEWEST is the latest release of the current minor.
+  FLUTTER_VERSION_OLDEST: "3.47.0"
+  FLUTTER_VERSION_NEWEST: "3.50.4"
+
+jobs:
+  test:
+    name: Test (newest Flutter version)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION_NEWEST }}
+          cache: true
+
+      - name: Dependencies
+        run: flutter pub get
+
+      - name: Dependencies of the mobile end-to-end test
+        run: flutter pub get
+        working-directory: test/e2e/prebuilt_binaries_flutter_e2e
+
+      - name: Check format
+        run: dart format --set-exit-if-changed prebuilt_binaries_hook test/e2e
+
+      - name: Analyze
+        run: flutter analyze prebuilt_binaries_hook test/e2e/prebuilt_binaries_e2e test/e2e/prebuilt_binaries_flutter_e2e
+
+      - name: Test
+        run: dart test
+        working-directory: prebuilt_binaries_hook
+
+  e2e:
+    name: End-to-end (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # GitHub currently has a shortage of macOS runners, which will likely
+        # resolve by February 2027. Until then, the macOS job may fail without
+        # ever starting.
+        os: [ ubuntu-latest, macos-latest, windows-latest ]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION_NEWEST }}
+          cache: true
+
+      - name: Dependencies
+        run: flutter pub get
+
+      # Builds the prebuilt binaries with the C compiler of the runner, serves
+      # them locally, and runs apps that download them.
+      - name: Test end-to-end
+        run: dart test
+        working-directory: test/e2e/prebuilt_binaries_e2e
+
+  e2e_android:
+    name: End-to-end (Android emulator)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      AVD_API_LEVEL: 35
+      AVD_TARGET: google_apis
+      AVD_ARCH: x86_64
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION_NEWEST }}
+          cache: true
+
+      # Gradle would otherwise download Flutter's default NDK, which the runner
+      # image lacks, on every run.
+      - name: Use the preinstalled NDK
+        run: echo "ORG_GRADLE_PROJECT_prebuiltE2eNdkVersion=$(basename "$ANDROID_NDK_LATEST_HOME")" >> "$GITHUB_ENV"
+
+      - name: Dependencies
+        run: flutter pub get
+
+      # Gradle needs several minutes and most of the runner, which starves a
+      # running emulator. This builds the library from source; flutter test then
+      # only downloads the prebuilt one and packages the app again, provided that
+      # the hook makes Gradle notice the new prebuilt_binaries_hook.toml.
+      - name: Build the app
+        run: flutter build apk --debug --target-platform android-x64 --target integration_test/e2e_test.dart
+        working-directory: test/e2e/prebuilt_binaries_flutter_e2e
+
+      # The emulator needs hardware acceleration, which requires access to /dev/kvm.
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # The system image and a booted snapshot of the AVD, so later runs skip
+      # the download and the cold boot.
+      - name: Cache the AVD
+        id: avd-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+            /usr/local/lib/android/sdk/system-images/android-${{ env.AVD_API_LEVEL }}/${{ env.AVD_TARGET }}/${{ env.AVD_ARCH }}
+          key: avd-${{ env.AVD_API_LEVEL }}-${{ env.AVD_TARGET }}-${{ env.AVD_ARCH }}
+
+      - name: Create the AVD and its snapshot
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ env.AVD_API_LEVEL }}
+          target: ${{ env.AVD_TARGET }}
+          arch: ${{ env.AVD_ARCH }}
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: false
+          emulator-boot-timeout: 900
+          script: echo "Created the AVD snapshot."
+
+      # Boots the emulator from the snapshot; run_mobile.sh picks it up.
+      - name: Test end-to-end
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ env.AVD_API_LEVEL }}
+          target: ${{ env.AVD_TARGET }}
+          arch: ${{ env.AVD_ARCH }}
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          emulator-boot-timeout: 900
+          script: test/e2e/run_mobile.sh android
+
+  e2e_ios:
+    name: End-to-end (iOS simulator)
+    # GitHub currently has a shortage of macOS runners, which will likely
+    # resolve by February 2027. Until then, this job may fail without ever
+    # starting.
+    runs-on: macos-latest
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION_NEWEST }}
+          cache: true
+
+      - name: Dependencies
+        run: flutter pub get
+
+      # Boots the newest available iPhone simulator and shuts it down afterwards.
+      - name: Test end-to-end
+        run: test/e2e/run_mobile.sh ios
+
+  test_legacy:
+    name: Test (oldest Flutter version)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION_OLDEST }}
+          cache: true
+
+      - name: Dependencies
+        run: flutter pub get
+
+      # Before the downgrade, which breaks a transitive dependency of
+      # native_toolchain_c. The hooks runner under test comes from the SDK.
+      - name: Test end-to-end
+        run: dart test
+        working-directory: test/e2e/prebuilt_binaries_e2e
+
+      - name: Downgrade
+        run: flutter pub downgrade
+
+      - name: Test
+        run: dart test
+        working-directory: prebuilt_binaries_hook

@@ -1,0 +1,24 @@
+name: native_add
+description: An example package that builds its C library from source, or downloads it if the app opts in.
+publish_to: none
+version: 1.0.0
+
+environment:
+  sdk: ^3.13.0
+
+dependencies:
+  hooks: ^2.2.0
+  native_toolchain_c: ^0.19.7
+  prebuilt_binaries_hook:
+    path: ..
+
+dev_dependencies:
+  lints: ^6.0.0
+
+# Uncomment to download the library instead of building it. An app that depends
+# on this package would do the same in its own pubspec.
+# hooks:
+#   user_defines:
+#     native_add:
+#       prebuilt_binaries:
+#         url: https://github.com/<owner>/<repo>/releases/download/v{version}/native_add-{target}.bin
